@@ -74,7 +74,7 @@ serve(async (req: Request): Promise<Response> => {
       // No body or invalid JSON, use defaults
     }
 
-    const threshold = options.threshold ?? 10;
+    const threshold = options.threshold ?? 1;
     const force = options.force ?? false;
     const dryRun = options.dry_run ?? false;
 
@@ -89,15 +89,24 @@ serve(async (req: Request): Promise<Response> => {
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     
     // First get all potential users, then filter in code for bulk import
-    const { data: allEligibleUsers, error: fetchError } = await supabase
-      .from("profiles")
-      .select("id, user_id, email, first_name, last_name, hour_credit_balance, created_at")
-      .is("first_session_promo_sent", null)
-      .eq("marketing_opt_out", false)
-      .lt("created_at", twentyFourHoursAgo);
-
-    if (fetchError) {
-      throw new Error(`Failed to fetch profiles: ${String(fetchError)}`);
+    // Read every page: a single query stops at 1,000 rows, which silently hid
+    // most new sign-ups once the candidate list grew past that.
+    const PROFILE_PAGE = 1000;
+    const allEligibleUsers: Array<EligibleUser & { created_at: string }> = [];
+    for (let from = 0; ; from += PROFILE_PAGE) {
+      const { data, error: fetchError } = await supabase
+        .from("profiles")
+        .select("id, user_id, email, first_name, last_name, hour_credit_balance, created_at")
+        .is("first_session_promo_sent", null)
+        .eq("marketing_opt_out", false)
+        .lt("created_at", twentyFourHoursAgo)
+        .order("id")
+        .range(from, from + PROFILE_PAGE - 1);
+      if (fetchError) {
+        throw new Error(`Failed to fetch profiles: ${fetchError.message}`);
+      }
+      allEligibleUsers.push(...(data ?? []));
+      if (!data || data.length < PROFILE_PAGE) break;
     }
 
     // Filter out bulk import users (created 2026-01-18 between 07:00-08:00 UTC)
@@ -120,13 +129,23 @@ serve(async (req: Request): Promise<Response> => {
     const usersWithBookings = await fetchUsersWithBookings(supabase, userIds);
 
     // Filter to only users without bookings
+    const { data: unsubs, error: unsubError } = await supabase
+      .from("marketing_unsubscribes")
+      .select("email")
+      .range(0, 9999);
+    if (unsubError) throw new Error(`Failed to check unsubscribes: ${unsubError.message}`);
+    const unsubscribed = new Set((unsubs ?? []).map((u: { email: string }) => (u.email || "").toLowerCase()));
+
     const usersWithoutBookings: EligibleUser[] = eligibleUsers.filter(
-      user => !usersWithBookings.has(user.user_id)
+      user => user.email && !usersWithBookings.has(user.user_id) && !unsubscribed.has(user.email.toLowerCase())
     );
 
     logStep("Users without bookings", { count: usersWithoutBookings.length });
 
-    const finalEligibleUsers = usersWithoutBookings;
+    // Each send takes about a second, so cap a run well inside the function's
+    // time limit; anyone left over is picked up by the next run.
+    const MAX_PER_RUN = 60;
+    const finalEligibleUsers = dryRun ? usersWithoutBookings : usersWithoutBookings.slice(0, MAX_PER_RUN);
 
     logStep("Final eligible users", { count: finalEligibleUsers.length });
 
