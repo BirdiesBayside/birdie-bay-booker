@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { Resend } from "npm:resend@2.0.0";
+import { fetchUsersWithBookings } from "../_shared/first-session-eligibility.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -114,25 +115,9 @@ serve(async (req: Request): Promise<Response> => {
     // Get all user_ids who have non-cancelled bookings (batch query)
     const userIds = eligibleUsers.map(u => u.user_id);
     
-    // Query users who have bookings in batches of 100 to avoid query limits
-    const usersWithBookings = new Set<string>();
-    const BATCH_SIZE = 100;
-    
-    for (let i = 0; i < userIds.length; i += BATCH_SIZE) {
-      const batchUserIds = userIds.slice(i, i + BATCH_SIZE);
-      const { data: bookings, error: bookingError } = await supabase
-        .from("bookings")
-        .select("user_id")
-        .in("user_id", batchUserIds)
-        .neq("status", "cancelled");
-      
-      if (bookingError) {
-        logStep("Error fetching bookings batch", { error: bookingError.message });
-        continue;
-      }
-      
-      bookings?.forEach(b => usersWithBookings.add(b.user_id));
-    }
+    // Paginated and fail-closed: an error or a truncated page must never make a
+    // customer who has booked look eligible.
+    const usersWithBookings = await fetchUsersWithBookings(supabase, userIds);
 
     // Filter to only users without bookings
     const usersWithoutBookings: EligibleUser[] = eligibleUsers.filter(

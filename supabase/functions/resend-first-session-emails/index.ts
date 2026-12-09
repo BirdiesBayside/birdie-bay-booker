@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { Resend } from "npm:resend@2.0.0";
+import { canReceiveFirstSessionEmail, fetchUsersWithBookings } from "../_shared/first-session-eligibility.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -35,31 +36,72 @@ serve(async (req: Request): Promise<Response> => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Parse request body for options
-    let dryRun = false;
+    // This function emails customers in bulk, so only an admin (or the backend
+    // itself) may run it. It was previously open to any caller.
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    let authorised = token.length > 0 && token === supabaseServiceKey;
+    if (!authorised && token) {
+      const { data: userData } = await supabase.auth.getUser(token);
+      if (userData?.user) {
+        const { data: isAdmin } = await supabase.rpc("has_role", { _user_id: userData.user.id, _role: "admin" });
+        authorised = isAdmin === true;
+      }
+    }
+    if (!authorised) {
+      logStep("Rejected unauthorised call");
+      return new Response(JSON.stringify({ success: false, error: "Not authorised" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
+
+    // Nothing is sent unless the caller explicitly asks with { "send": true }.
+    let dryRun = true;
     try {
       const body = await req.text();
       if (body) {
         const options = JSON.parse(body);
-        dryRun = options.dry_run ?? false;
+        dryRun = options.send !== true || options.dry_run === true;
       }
     } catch {
-      // No body or invalid JSON, use defaults
+      // No body or invalid JSON: stay in dry-run
     }
 
     logStep("Options", { dryRun });
 
     // Find users who received the promo (first_session_promo_sent is set)
     // These are the ones who got credits but may not have received the email
-    const { data: promoRecipients, error: fetchError } = await supabase
-      .from("profiles")
-      .select("id, user_id, email, first_name, last_name, first_session_promo_sent")
-      .not("first_session_promo_sent", "is", null)
-      .order("first_session_promo_sent", { ascending: false });
-
-    if (fetchError) {
-      throw new Error(`Failed to fetch profiles: ${String(fetchError)}`);
+    // deno-lint-ignore no-explicit-any
+    const allRecipients: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error: fetchError } = await supabase
+        .from("profiles")
+        .select("id, user_id, email, first_name, last_name, first_session_promo_sent, hour_credit_balance, deposit_balance, marketing_opt_out")
+        .not("first_session_promo_sent", "is", null)
+        .order("first_session_promo_sent", { ascending: false })
+        .order("id")
+        .range(from, from + 999);
+      if (fetchError) throw new Error(`Failed to fetch profiles: ${fetchError.message}`);
+      allRecipients.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
     }
+
+    // Only customers who still have the credit and have never booked may get the
+    // email again; opted-out and unsubscribed customers are always skipped.
+    const booked = await fetchUsersWithBookings(supabase, allRecipients.map(u => u.user_id));
+    const { data: unsubs, error: unsubError } = await supabase.from("marketing_unsubscribes").select("email").range(0, 9999);
+    if (unsubError) throw new Error(`Failed to check unsubscribes: ${unsubError.message}`);
+    const unsubscribed = new Set((unsubs ?? []).map((u: { email: string }) => (u.email || "").toLowerCase()));
+    const promoRecipients = allRecipients.filter(u =>
+      u.email && canReceiveFirstSessionEmail({
+        hasBooking: booked.has(u.user_id),
+        hour_credit_balance: u.hour_credit_balance,
+        deposit_balance: u.deposit_balance,
+        marketing_opt_out: u.marketing_opt_out,
+        unsubscribed: unsubscribed.has(u.email.toLowerCase()),
+      })
+    );
+    logStep("Filtered recipients", { total: allRecipients.length, eligible: promoRecipients.length });
 
     logStep("Found promo recipients", { count: promoRecipients?.length || 0 });
 

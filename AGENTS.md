@@ -10,3 +10,4 @@
 - Complimentary admin session extensions use `admin_extend_session` for atomic availability checks and end-time updates; retain purchased duration and payment fields to avoid altering billing/credits, and refresh door access after saving. Bay automation and timetable occupancy must derive their end from `end_time`, not purchased duration, so complimentary time is respected without changing billing.
 
 - Local competition teams created from existing players use `teamFromCurrentPlayers` and read player handicaps again before saving; the shared player roster remains the source of truth and must not be reset by team creation.
+- First Session Free eligibility lives in `supabase/functions/_shared/first-session-eligibility.ts` and is used by both the daily promo and the resend tool; booking lookups must paginate and fail closed, and any bulk-email function must verify an admin or service caller, because an open or truncated lookup emails customers who already booked.
