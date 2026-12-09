@@ -1,3 +1,5 @@
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -7,7 +9,32 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { submissionId, data, tradingName, contactEmail } = await req.json();
+    // Public form endpoint: trust nothing in the body except the id, and only
+    // email a questionnaire that exists and has actually been submitted.
+    const body = await req.json().catch(() => ({}));
+    const submissionId = String(body?.submissionId ?? "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(submissionId)) {
+      return new Response(JSON.stringify({ error: "Invalid submission" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: row, error: rowError } = await supabase
+      .from("sim_centre_submissions")
+      .select("data, trading_name, contact_email, completed_at")
+      .eq("id", submissionId)
+      .maybeSingle();
+    if (rowError) throw rowError;
+    if (!row || !row.completed_at) {
+      return new Response(JSON.stringify({ error: "Submission not found" }), {
+        status: 404,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const data = (row.data ?? {}) as Record<string, unknown>;
+    const tradingName = row.trading_name || data.biz_trading || null;
+    const contactEmail = row.contact_email || data.contact_email || null;
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
     if (!RESEND_API_KEY) throw new Error("Missing RESEND_API_KEY");
 
