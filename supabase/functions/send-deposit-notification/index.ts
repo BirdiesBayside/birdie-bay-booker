@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "npm:resend@2.0.0";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { renderBrandedEmail } from "../_shared/email-wrapper.ts";
+import { isAdminOrService, notAuthorised } from "../_shared/require-admin.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -39,6 +40,10 @@ serve(async (req) => {
   }
 
   try {
+    {
+      const authClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      if (!(await isAdminOrService(req, authClient))) return notAuthorised(corsHeaders);
+    }
     logStep("Function started");
 
     const supabaseClient = createClient(

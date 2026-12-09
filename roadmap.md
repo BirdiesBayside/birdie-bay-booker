@@ -23,3 +23,4 @@
 - [x] Send the currently eligible Membership Benefit recipients and verify the total
 - [x] Reconcile the Marketing tile eligibility count with the live campaign before sending
 - [x] Add a 4096 × 2160 TV page showing only the vertical Bay 4 Sim Cup stream
+- [ ] Lock the remaining open backend entry points (issue-gift-card, door-code-manager, redeem-gift-card, send-payment-retry-warning, sync-membership-payments, process-scheduled-gift-cards, first-session-promo, sgt sync jobs) to staff/scheduled callers — waiting on owner go-ahead, as scheduled jobs and internal callers must be re-pointed at the same time

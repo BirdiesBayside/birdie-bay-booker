@@ -11,3 +11,4 @@
 
 - Local competition teams created from existing players use `teamFromCurrentPlayers` and read player handicaps again before saving; the shared player roster remains the source of truth and must not be reset by team creation.
 - First Session Free eligibility lives in `supabase/functions/_shared/first-session-eligibility.ts` and is used by both the daily promo and the resend tool; booking lookups must paginate and fail closed, and any bulk-email function must verify an admin or service caller, because an open or truncated lookup emails customers who already booked.
+- Staff-only edge functions (customer deletion, bulk email, credit notices) check the caller with `_shared/require-admin.ts`; functions deploy without gateway JWT checks and their names are public, so anything without an in-code check can be triggered by anyone. One-off broadcast functions are deleted after use, never left deployed.

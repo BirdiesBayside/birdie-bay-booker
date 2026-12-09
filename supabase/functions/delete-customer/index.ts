@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import Stripe from "https://esm.sh/stripe@18.5.0";
+import { isAdminOrService, notAuthorised } from "../_shared/require-admin.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,6 +23,10 @@ serve(async (req: Request): Promise<Response> => {
   }
 
   try {
+    {
+      const authClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      if (!(await isAdminOrService(req, authClient))) return notAuthorised(corsHeaders);
+    }
     const { user_id }: DeleteCustomerRequest = await req.json();
 
     if (!user_id) {
