@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -35,6 +36,10 @@ function log(message: string, data?: unknown) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+  {
+    const denied = await requireTrustedCaller(req, "sgt-course-sync");
+    if (denied) return denied;
   }
 
   // Verify sync secret for cron jobs

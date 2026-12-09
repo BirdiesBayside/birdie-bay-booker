@@ -3,6 +3,7 @@
 // (2) the Cloudflare Stream video (if any), and (3) marks the row as purged.
 import "https://deno.land/std@0.224.0/dotenv/load.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -30,6 +31,10 @@ async function deleteFromCloudflareStream(uid: string): Promise<{ ok: boolean; e
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  {
+    const denied = await requireTrustedCaller(req, "purge-old-recordings");
+    if (denied) return denied;
+  }
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   const nowIso = new Date().toISOString();

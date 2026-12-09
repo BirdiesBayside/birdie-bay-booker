@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { TTLockClient, getTTLockCredentials, registerTTLockUser } from "../_shared/ttlock.ts";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -744,6 +745,10 @@ async function syncAll() {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  {
+    const denied = await requireTrustedCaller(req, "door-code-manager");
+    if (denied) return denied;
+  }
 
   try {
     const body = await req.json().catch(() => ({}));

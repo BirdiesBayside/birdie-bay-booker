@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "npm:resend@2.0.0";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { renderBrandedEmail } from "../_shared/email-wrapper.ts";
+import { isAdminOrService, notAuthorised } from "../_shared/require-admin.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -154,6 +155,29 @@ serve(async (req) => {
 
     if (!booking_id || !notification_type) {
       throw new Error("Missing booking_id or notification_type");
+    }
+
+    // Only the backend, staff, or the customer who owns the booking may trigger
+    // a notification; this address is otherwise reachable by anyone.
+    {
+      let allowed = await isAdminOrService(req, supabaseClient);
+      if (!allowed) {
+        const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+        const { data: caller } = token ? await supabaseClient.auth.getUser(token) : { data: null };
+        if (caller?.user) {
+          const { data: owned } = await supabaseClient
+            .from("bookings")
+            .select("id")
+            .eq("id", booking_id)
+            .eq("user_id", caller.user.id)
+            .maybeSingle();
+          allowed = !!owned;
+        }
+      }
+      if (!allowed) {
+        logStep("Rejected untrusted caller", { booking_id });
+        return notAuthorised(corsHeaders);
+      }
     }
 
     if (notification_type === "confirmation") {

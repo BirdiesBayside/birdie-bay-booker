@@ -1,5 +1,6 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { Resend } from "npm:resend@2.0.0";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -101,6 +102,10 @@ const buildTemplate = (firstName: string, amount?: number, cancelledBookings = 0
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+  {
+    const denied = await requireTrustedCaller(req, "send-payment-retry-warning");
+    if (denied) return denied;
   }
 
   try {

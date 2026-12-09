@@ -8,6 +8,7 @@ const corsHeaders = {
 
 const SGT_BASE_URL = "https://simulatorgolftour.com/sgt-api/club-admin";
 import { getClubUrl } from "../_shared/sgt-config.ts";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 let CLUB_URL = "birdiesbayside";
 
@@ -86,6 +87,10 @@ async function sgtPost(
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+  {
+    const denied = await requireTrustedCaller(req, "sgt-cleanup-ineligible");
+    if (denied) return denied;
   }
 
   CLUB_URL = await getClubUrl();

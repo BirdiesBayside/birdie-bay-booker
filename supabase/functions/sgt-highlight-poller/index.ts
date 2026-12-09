@@ -35,6 +35,7 @@ const corsHeaders = {
 };
 
 import { getClubUrl } from "../_shared/sgt-config.ts";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const SGT_BASE_URL = "https://simulatorgolftour.com/sgt-api/club-admin";
 let SGT_CLUB = "birdiesbayside";
@@ -369,6 +370,10 @@ async function reapOrphanedSessions(supabase: any) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  {
+    const denied = await requireTrustedCaller(req, "sgt-highlight-poller");
+    if (denied) return denied;
+  }
 
   SGT_CLUB = await getClubUrl();
 

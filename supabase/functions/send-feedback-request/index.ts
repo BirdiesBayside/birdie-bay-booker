@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { Resend } from "npm:resend@2.0.0";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -170,6 +171,10 @@ const renderTemplate = (template: string, vars: Record<string, string>) => {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+  {
+    const denied = await requireTrustedCaller(req, "send-feedback-request");
+    if (denied) return denied;
   }
 
   try {

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -14,6 +15,10 @@ function brisbaneToday(): string {
 
 serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  {
+    const denied = await requireTrustedCaller(req, "process-scheduled-gift-cards");
+    if (denied) return denied;
+  }
 
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,

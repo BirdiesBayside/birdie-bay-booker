@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { Resend } from "npm:resend@2.0.0";
 import { renderBrandedEmail } from "../_shared/email-wrapper.ts";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -22,6 +23,10 @@ const HUB_ACCOUNT_URL = "https://hub.birdiesbayside.com.au/my-account";
 
 serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  {
+    const denied = await requireTrustedCaller(req, "issue-gift-card");
+    if (denied) return denied;
+  }
 
   try {
     const { gift_card_id } = (await req.json()) as Body;

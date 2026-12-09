@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { Resend } from "npm:resend@2.0.0";
 import { fetchUsersWithBookings } from "../_shared/first-session-eligibility.ts";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -42,6 +43,10 @@ const replaceTemplateTags = (template: string, tags: Record<string, string>): st
 serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+  {
+    const denied = await requireTrustedCaller(req, "first-session-promo");
+    if (denied) return denied;
   }
 
   try {

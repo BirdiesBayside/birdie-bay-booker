@@ -23,4 +23,5 @@
 - [x] Send the currently eligible Membership Benefit recipients and verify the total
 - [x] Reconcile the Marketing tile eligibility count with the live campaign before sending
 - [x] Add a 4096 × 2160 TV page showing only the vertical Bay 4 Sim Cup stream
-- [ ] Lock the remaining open backend entry points (issue-gift-card, door-code-manager, redeem-gift-card, send-payment-retry-warning, sync-membership-payments, process-scheduled-gift-cards, first-session-promo, sgt sync jobs) to staff/scheduled callers — waiting on owner go-ahead, as scheduled jobs and internal callers must be re-pointed at the same time
+- [x] Locked the open backend entry points to staff, scheduled jobs or the record's owner (door tool, gift cards, campaigns, reminders, league syncs, booking notifications)
+- [ ] League eligibility sync and league auto-register are still callable without sign-in because database triggers call them — needs the triggers re-pointed; waiting on owner go-ahead

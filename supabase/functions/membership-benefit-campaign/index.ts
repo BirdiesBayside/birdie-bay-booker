@@ -1,6 +1,7 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { buildEmailTemplate, fetchEmailLayout } from '../_shared/email-wrapper.ts'
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -48,6 +49,10 @@ const DEFAULT_HTML = `<h1 style="margin:0 0 14px; font-family:Anton, Impact, Ari
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  {
+    const denied = await requireTrustedCaller(req, "membership-benefit-campaign");
+    if (denied) return denied;
+  }
 
   try {
     const url = new URL(req.url)

@@ -6,6 +6,7 @@
 // (hole-outs, long drives, darts) were removed — see .lovable/plan.md.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -40,6 +41,10 @@ function tagHole(hole: HoleRow) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  {
+    const denied = await requireTrustedCaller(req, "sgt-highlight-tagger");
+    if (denied) return denied;
+  }
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   let body: { recording_session_id?: string; hole_id?: string } = {};

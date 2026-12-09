@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isAdminOrService, notAuthorised } from "../_shared/require-admin.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,6 +24,21 @@ serve(async (req: Request): Promise<Response> => {
 
     if (!email || !user_id) {
       throw new Error("email and user_id are required");
+    }
+
+    // A gift card may only be redeemed by the signed-in customer it was sent
+    // to (onto their own account), by staff, or by the backend.
+    {
+      const authClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      let allowed = await isAdminOrService(req, authClient);
+      if (!allowed) {
+        const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+        const { data: caller } = bearer ? await authClient.auth.getUser(bearer) : { data: null };
+        allowed = !!caller?.user
+          && caller.user.id === user_id
+          && (caller.user.email || "").toLowerCase() === email.toLowerCase().trim();
+      }
+      if (!allowed) return notAuthorised(corsHeaders);
     }
 
     console.log(`[redeem-gift-card] Checking for gift cards for email: ${email}`);

@@ -18,3 +18,21 @@ export function notAuthorised(corsHeaders: Record<string, string>): Response {
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
 }
+
+// For functions run by scheduled jobs, other backend functions or staff.
+// Returns a 401 response to send back, or null when the caller is trusted.
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+import { authenticateCronRequest } from "./cron-auth.ts";
+
+const guardCors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+export async function requireTrustedCaller(req: Request, name: string): Promise<Response | null> {
+  if (authenticateCronRequest(req) === null) return null;
+  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  if (await isAdminOrService(req, supabase)) return null;
+  console.warn(`[CALLER-GUARD] Refused untrusted call to ${name}`);
+  return notAuthorised(guardCors);
+}

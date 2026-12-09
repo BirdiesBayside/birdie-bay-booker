@@ -5,6 +5,7 @@
 // Members with < 3 rounds keep their onboarding_hcp (locked).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -40,6 +41,10 @@ function isFullEighteen(sc: any): boolean {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+  {
+    const denied = await requireTrustedCaller(req, "sgt-recalc-handicaps");
+    if (denied) return denied;
   }
 
   const supabase = createClient(
