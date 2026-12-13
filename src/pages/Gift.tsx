@@ -135,7 +135,7 @@ function GiftContent() {
     } catch (err: any) {
       console.error("[gift checkout]", err);
       toast.error(err.message || "Failed to start checkout", {
-        description: "If you need help, please call Birdies Bayside on (07) 2146 8442.",
+        description: "If you need help, please email info@birdiesbayside.com.au.",
         id: "gift-checkout-error",
         duration: 8000,
       });
