@@ -14,6 +14,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "sonner";
 import MarketingLayout from "@/components/marketing/MarketingLayout";
+import { normalizeGiftEmail, isValidGiftEmail, resolveGiftRecipientEmail } from "../../supabase/functions/_shared/gift-email";
 
 const PRESET_HOURS = [1, 2, 3, 5, 10];
 const HOUR_PRICE = 40;
@@ -40,6 +41,7 @@ function GiftContent() {
   const [date, setDate] = useState<Date | undefined>(undefined);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("email_recipient");
   const [submitting, setSubmitting] = useState(false);
+  const [emailErrors, setEmailErrors] = useState<{ recipient?: string; sender?: string }>({});
 
   // Pre-fill if logged in
   useEffect(() => {
@@ -74,11 +76,20 @@ function GiftContent() {
       return;
     }
     if (!recipientName.trim()) return toast.error("Recipient name required");
-    if (!recipientEmail.trim() && deliveryMethod !== "print_to_sender") {
-      return toast.error("Recipient email required");
-    }
     if (!senderName.trim()) return toast.error("Your name required");
-    if (!senderEmail.trim()) return toast.error("Your email required");
+    const normalizedSender = normalizeGiftEmail(senderEmail);
+    const normalizedRecipient = resolveGiftRecipientEmail(recipientEmail, senderEmail, deliveryMethod);
+    const errors = {
+      recipient: isValidGiftEmail(normalizedRecipient) ? undefined : "Enter a valid recipient email address, such as name@example.com.",
+      sender: isValidGiftEmail(normalizedSender) ? undefined : "Enter a valid email address for yourself, such as name@example.com.",
+    };
+    // A blank optional recipient is not an error when printing; validate the sender instead.
+    if (deliveryMethod === "print_to_sender" && !recipientEmail.trim()) errors.recipient = undefined;
+    setEmailErrors(errors);
+    if (errors.recipient || errors.sender) {
+      document.getElementById(errors.recipient ? "recipient_email" : "sender_email")?.focus();
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -86,9 +97,9 @@ function GiftContent() {
         body: {
           hours: finalHours,
           recipient_name: recipientName.trim(),
-          recipient_email: (recipientEmail || senderEmail).trim().toLowerCase(),
+          recipient_email: normalizedRecipient,
           sender_name: senderName.trim(),
-          sender_email: senderEmail.trim().toLowerCase(),
+          sender_email: normalizedSender,
           personal_message: message.trim() || undefined,
           scheduled_for: date ? format(date, "yyyy-MM-dd") : undefined,
           delivery_method: deliveryMethod,
@@ -124,7 +135,8 @@ function GiftContent() {
     } catch (err: any) {
       console.error("[gift checkout]", err);
       toast.error(err.message || "Failed to start checkout", {
-        description: "If this keeps happening, please contact us at sales@baysidegolf.com.au.",
+        description: "If you need help, please call Birdies Bayside on (07) 2146 8442.",
+        id: "gift-checkout-error",
         duration: 8000,
       });
       setSubmitting(false);
@@ -264,11 +276,16 @@ function GiftContent() {
               <Input
                 id="recipient_email"
                 type="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                aria-invalid={!!emailErrors.recipient}
+                aria-describedby={emailErrors.recipient ? "recipient-email-error" : undefined}
                 value={recipientEmail}
-                onChange={(e) => setRecipientEmail(e.target.value)}
+                onChange={(e) => { setRecipientEmail(e.target.value); setEmailErrors((prev) => ({ ...prev, recipient: undefined })); }}
                 placeholder="jane@email.com"
                 className="mt-1 border-[#1F4C25]/20"
               />
+              {emailErrors.recipient && <p id="recipient-email-error" role="alert" className="text-sm text-destructive mt-2">{emailErrors.recipient}</p>}
             </div>
           </div>
 
@@ -289,11 +306,16 @@ function GiftContent() {
               <Input
                 id="sender_email"
                 type="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                aria-invalid={!!emailErrors.sender}
+                aria-describedby={emailErrors.sender ? "sender-email-error" : undefined}
                 value={senderEmail}
-                onChange={(e) => setSenderEmail(e.target.value)}
+                onChange={(e) => { setSenderEmail(e.target.value); setEmailErrors((prev) => ({ ...prev, sender: undefined })); }}
                 placeholder="john@email.com"
                 className="mt-1 border-[#1F4C25]/20"
               />
+              {emailErrors.sender && <p id="sender-email-error" role="alert" className="text-sm text-destructive mt-2">{emailErrors.sender}</p>}
             </div>
           </div>
 

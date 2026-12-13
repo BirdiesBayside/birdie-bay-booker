@@ -1,6 +1,7 @@
-import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "npm:stripe@18.5.0";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+import { z } from "npm:zod@3.25.76";
+import { normalizeGiftEmail, isValidGiftEmail, resolveGiftRecipientEmail } from "../_shared/gift-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -35,11 +36,24 @@ interface Body {
 
 const HOUR_PRICE = 40;
 
-serve(async (req: Request): Promise<Response> => {
+Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const body = (await req.json()) as Body;
+    const parsed = z.object({
+      amount: z.number().optional(), hours: z.number().optional(),
+      recipient_name: z.string().trim().min(1, "Recipient name required").max(200),
+      recipient_email: z.string().max(300).optional().default(""),
+      sender_name: z.string().trim().min(1, "Sender name required").max(200),
+      sender_email: z.string().max(300),
+      personal_message: z.string().max(280).optional(),
+      scheduled_for: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      delivery_method: z.enum(["email_recipient", "print_to_sender", "both"]),
+    }).safeParse(await req.json());
+    if (!parsed.success) throw new Error(parsed.error.issues[0].message);
+    const body = parsed.data as Body;
+    body.sender_email = normalizeGiftEmail(body.sender_email);
+    body.recipient_email = resolveGiftRecipientEmail(body.recipient_email, body.sender_email, body.delivery_method);
 
     // Normalise to an amount and optional hours. If hours is supplied, that defines the purchase.
     const hours = body.hours ? Number(body.hours) : 0;
@@ -62,13 +76,13 @@ serve(async (req: Request): Promise<Response> => {
     if (!body.recipient_name || body.recipient_name.trim().length === 0) {
       throw new Error("Recipient name required");
     }
-    if (!body.recipient_email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.recipient_email)) {
+    if (!isValidGiftEmail(body.recipient_email)) {
       throw new Error("Valid recipient email required");
     }
     if (!body.sender_name || body.sender_name.trim().length === 0) {
       throw new Error("Sender name required");
     }
-    if (!body.sender_email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.sender_email)) {
+    if (!isValidGiftEmail(body.sender_email)) {
       throw new Error("Valid sender email required");
     }
     if (!["email_recipient", "print_to_sender", "both"].includes(body.delivery_method)) {
