@@ -20,3 +20,11 @@ test("Recipient only never sends before the chosen date", () => {
 test("Sender only cannot notify a recipient even when due", () => {
   assert.equal(giftDeliveryPlan({ delivery_method: "both" }, "2026-12-25", true).sendRecipient, false);
 });
+test("Retrying a failed future buyer copy does not notify the recipient or remove the schedule", () => {
+  assert.deepEqual(giftDeliveryPlan({ delivery_method: "both", scheduled_for: "2026-12-25", sender_sent_at: null }, "2026-12-19", true),
+    { sendSender: true, sendRecipient: false, preserveSchedule: true });
+});
+test("Retrying a successful buyer copy does not send another email", () => {
+  assert.deepEqual(giftDeliveryPlan({ delivery_method: "both", scheduled_for: "2026-12-25", sender_sent_at: "2026-12-18" }, "2026-12-19", true),
+    { sendSender: false, sendRecipient: false, preserveSchedule: true });
+});

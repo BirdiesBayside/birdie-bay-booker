@@ -1,11 +1,6 @@
-import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { requireTrustedCaller } from "../_shared/require-admin.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 
 function brisbaneToday(): string {
   const now = new Date();
@@ -13,7 +8,7 @@ function brisbaneToday(): string {
   return bris.toISOString().slice(0, 10);
 }
 
-serve(async (req: Request): Promise<Response> => {
+Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   {
     const denied = await requireTrustedCaller(req, "process-scheduled-gift-cards");
@@ -30,9 +25,12 @@ serve(async (req: Request): Promise<Response> => {
 
   const { data: due, error } = await supabase
     .from("gift_cards")
-    .select("id, recipient_email, amount")
+    .select("id, recipient_email, amount, scheduled_for")
     .eq("status", "scheduled")
-    .lte("scheduled_for", today);
+    .not("paid_at", "is", null)
+    // Retry failed buyer copies on the next worker run, not weeks later
+    // on the recipient date. Successful buyer copies remain excluded.
+    .or(`scheduled_for.lte.${today},and(delivery_method.in.(both,print_to_sender),sender_sent_at.is.null)`);
 
   if (error) {
     console.error("[scheduled-gift-cards] Query error:", error);
@@ -52,6 +50,7 @@ serve(async (req: Request): Promise<Response> => {
           gift_card_id: gc.id,
           recipient_email: gc.recipient_email,
           amount: gc.amount,
+          sender_only: !!gc.scheduled_for && gc.scheduled_for > today,
         },
       });
       if (sendErr) {
