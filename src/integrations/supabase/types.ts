@@ -1249,6 +1249,7 @@ export type Database = {
           scheduled_for: string | null
           sender_email: string | null
           sender_name: string | null
+          sender_sent_at: string | null
           sent_at: string | null
           shopify_line_item_id: string | null
           shopify_order_id: string | null
@@ -1278,6 +1279,7 @@ export type Database = {
           scheduled_for?: string | null
           sender_email?: string | null
           sender_name?: string | null
+          sender_sent_at?: string | null
           sent_at?: string | null
           shopify_line_item_id?: string | null
           shopify_order_id?: string | null
@@ -1306,6 +1308,7 @@ export type Database = {
           scheduled_for?: string | null
           sender_email?: string | null
           sender_name?: string | null
+          sender_sent_at?: string | null
           sent_at?: string | null
           shopify_line_item_id?: string | null
           shopify_order_id?: string | null

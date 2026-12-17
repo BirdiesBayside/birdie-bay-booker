@@ -59,10 +59,7 @@ serve(async (req: Request): Promise<Response> => {
         results.push({ id: gc.id, error: sendErr.message });
         continue;
       }
-      await supabase
-        .from("gift_cards")
-        .update({ status: "pending", sent_at: new Date().toISOString() })
-        .eq("id", gc.id);
+      // issue-gift-card owns delivery timestamps and redemption status.
       results.push({ id: gc.id, sent: true });
     } catch (e: any) {
       console.error(`[scheduled-gift-cards] Error for ${gc.id}:`, e);

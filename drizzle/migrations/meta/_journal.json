@@ -29,6 +29,13 @@
       "when": 1794268296403,
       "tag": "0003_add_franchise_enquiry_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797550240809,
+      "tag": "0004_track_gift_card_sender_delivery",
+      "breakpoints": true
     }
   ]
 }

@@ -25,3 +25,5 @@
 - [x] Add a 4096 × 2160 TV page showing only the vertical Bay 4 Sim Cup stream
 - [x] Locked the open backend entry points to staff, scheduled jobs or the record's owner (door tool, gift cards, campaigns, reminders, league syncs, booking notifications)
 - [ ] League eligibility sync and league auto-register are still callable without sign-in because database triggers call them — needs the triggers re-pointed; waiting on owner go-ahead
+
+- [x] Separate buyer and recipient gift delivery; Brooke’s printable copy accepted at 9:32am Brisbane, Ryan remains scheduled for Christmas; nine tests and gift page check passed

@@ -228,8 +228,8 @@ function GiftContent() {
             <div className="space-y-2">
               {[
                 { v: "email_recipient" as const, icon: Mail, title: "Email the recipient", sub: "We email them directly on the chosen date" },
-                { v: "print_to_sender" as const, icon: Printer, title: "Email me to print", sub: "We send a printable card to your email" },
-                { v: "both" as const, icon: GiftIcon, title: "Both", sub: "Recipient gets email + you get a printable copy" },
+                { v: "print_to_sender" as const, icon: Printer, title: "Email me to print", sub: "Your printable copy is emailed immediately after payment" },
+                { v: "both" as const, icon: GiftIcon, title: "Both", sub: "Your printable copy arrives after payment; the recipient’s email arrives on the chosen date" },
               ].map(({ v, icon: Icon, title, sub }) => (
                 <button
                   key={v}

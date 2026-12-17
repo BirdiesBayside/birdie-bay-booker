@@ -649,6 +649,10 @@ serve(async (req) => {
               .update({ status: "scheduled", paid_at: new Date().toISOString() })
               .eq("id", giftCardId);
             logStep("Gift card scheduled", { giftCardId, scheduled_for: card.scheduled_for });
+            const { error: senderError } = await supabaseAdmin.functions.invoke("issue-gift-card", {
+              body: { gift_card_id: giftCardId, sender_only: true },
+            });
+            if (senderError) logStep("Gift card printable delivery failed", { giftCardId, error: senderError.message });
           } else {
             // Send immediately
             await supabaseAdmin

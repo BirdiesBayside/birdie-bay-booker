@@ -1,4 +1,6 @@
-import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3.25.76";
+import { giftDeliveryPlan } from "../_shared/gift-delivery.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { Resend } from "npm:resend@2.0.0";
 import { renderBrandedEmail } from "../_shared/email-wrapper.ts";
@@ -6,22 +8,15 @@ import { requireTrustedCaller } from "../_shared/require-admin.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-interface Body {
-  gift_card_id: string;
-  // Legacy params (still accepted, but we read the row directly)
-  recipient_email?: string;
-  amount?: number;
-}
+const BodySchema = z.object({
+  gift_card_id: z.string().uuid(),
+  sender_only: z.boolean().optional().default(false),
+});
 
 const SIGNUP_URL = "https://hub.birdiesbayside.com.au";
 const HUB_ACCOUNT_URL = "https://hub.birdiesbayside.com.au/my-account";
 
-serve(async (req: Request): Promise<Response> => {
+Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   {
     const denied = await requireTrustedCaller(req, "issue-gift-card");
@@ -29,8 +24,11 @@ serve(async (req: Request): Promise<Response> => {
   }
 
   try {
-    const { gift_card_id } = (await req.json()) as Body;
-    if (!gift_card_id) throw new Error("gift_card_id required");
+    const parsed = BodySchema.safeParse(await req.json());
+    if (!parsed.success) return new Response(JSON.stringify({ error: parsed.error.flatten() }), {
+      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    const { gift_card_id, sender_only } = parsed.data;
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -45,6 +43,9 @@ serve(async (req: Request): Promise<Response> => {
       .single();
 
     if (cardErr || !card) throw new Error("Gift card not found");
+    if (card.status === "pending_payment") throw new Error("Gift card is not paid");
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Brisbane", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const plan = giftDeliveryPlan(card, today, sender_only);
 
     if (card.status === "redeemed" || card.status === "cancelled") {
       console.log(`[issue-gift-card] Card ${card.id} already ${card.status}, skipping`);
@@ -79,7 +80,7 @@ serve(async (req: Request): Promise<Response> => {
 
     // If recipient has an account AND delivery includes them → auto-apply credit (hours preferred, then dollars)
     let autoApplied = false;
-    if (recipientHasAccount && deliveryMethod !== "print_to_sender") {
+    if (recipientHasAccount && plan.sendRecipient) {
       // Hour packs grant hours only; their dollar amount is the purchase price.
       const grantDollars = creditHours > 0 ? 0 : amount;
       const updates: Record<string, number> = {};
@@ -141,7 +142,7 @@ serve(async (req: Request): Promise<Response> => {
     const results: any[] = [];
 
     // ── Email to RECIPIENT ──
-    if (deliveryMethod === "email_recipient" || deliveryMethod === "both") {
+    if (plan.sendRecipient) {
       const subject = autoApplied
         ? `${senderName} just gifted you ${creditHours > 0 ? `${creditHours} hour${creditHours === 1 ? "" : "s"} of Birdies time` : `$${amount.toFixed(2)} of Birdies credit`}!`
         : `${senderName} sent you a ${creditHours > 0 ? `${creditHours} hour` : `$${amount.toFixed(2)}`} Birdies gift!`;
@@ -204,7 +205,8 @@ serve(async (req: Request): Promise<Response> => {
           to: [recipientEmail],
           subject,
           html,
-        });
+        }, { idempotencyKey: `gift-recipient/${card.id}` });
+        if (r.error || !r.data?.id) throw new Error(r.error?.message || "Recipient email was not accepted");
         console.log(`[issue-gift-card] Recipient email sent:`, r);
         results.push({ to: "recipient", email_id: r.data?.id });
       } catch (e) {
@@ -214,7 +216,7 @@ serve(async (req: Request): Promise<Response> => {
     }
 
     // ── Printable email to SENDER ──
-    if ((deliveryMethod === "print_to_sender" || deliveryMethod === "both") && senderEmail) {
+    if (plan.sendSender && senderEmail) {
       const subject = creditHours > 0
         ? `Your printable gift card for ${recipientName} — ${creditHours} hour${creditHours === 1 ? "" : "s"}`
         : `Your printable gift card for ${recipientName} — $${amount.toFixed(2)}`;
@@ -256,6 +258,7 @@ serve(async (req: Request): Promise<Response> => {
 
       const body = `
         <p style="margin:0 0 14px; font-family:Inter, Arial, sans-serif; font-size:16px; line-height:1.6; color:#1F4C25; text-align:center;">Your gift card is ready! Print this email (or just the card below) and give it to <strong>${escapeHtml(recipientName)}</strong>.</p>
+        ${deliveryMethod === "both" && card.scheduled_for ? `<p style="text-align:center; font-family:Inter, Arial, sans-serif; color:#1F4C25;">${escapeHtml(recipientName)} will also receive their digital gift card on ${escapeHtml(card.scheduled_for)}. This is your printable copy.</p>` : ""}
         ${printableCard}
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFFFFF; border-radius:12px; margin:22px 0 0; border:1px solid rgba(31,76,37,0.15);">
           <tr>
@@ -280,7 +283,11 @@ serve(async (req: Request): Promise<Response> => {
           to: [senderEmail],
           subject,
           html,
-        });
+        }, { idempotencyKey: `gift-sender/${card.id}` });
+        if (r.error || !r.data?.id) throw new Error(r.error?.message || "Sender email was not accepted");
+        const { error: updateError } = await supabase.from("gift_cards")
+          .update({ sender_sent_at: new Date().toISOString() }).eq("id", card.id);
+        if (updateError) throw updateError;
         console.log(`[issue-gift-card] Sender printable email sent:`, r);
         results.push({ to: "sender_printable", email_id: r.data?.id });
       } catch (e) {
@@ -290,7 +297,7 @@ serve(async (req: Request): Promise<Response> => {
     }
 
     // If not auto-applied, mark status as pending (i.e. issued, awaiting redemption)
-    if (!autoApplied) {
+    if (!autoApplied && !plan.preserveSchedule && !results.some(r => r.error)) {
       await supabase
         .from("gift_cards")
         .update({ status: "pending", sent_at: new Date().toISOString() })
@@ -298,8 +305,8 @@ serve(async (req: Request): Promise<Response> => {
     }
 
     return new Response(
-      JSON.stringify({ success: true, autoApplied, results }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      JSON.stringify({ success: !results.some(r => r.error), autoApplied, results }),
+      { status: results.some(r => r.error) ? 500 : 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err: any) {
     console.error("[issue-gift-card] Error:", err);
