@@ -39,44 +39,6 @@ const PENDING_BOOKING_KEY = "bb:pendingBookingId";
 
 export default function Booking() {
   const navigate = useNavigate();
-
-  // Temporarily replace the entire booking flow during the power outage.
-  // Do not mount AvailableBooking until the venue is back online.
-  return (
-    <div className="min-h-screen bg-background">
-      <header className="bg-primary text-primary-foreground py-4 px-4 safe-area-top">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Back to dashboard"
-              className="text-primary-foreground hover:bg-primary/80"
-              onClick={() => navigate("/dashboard")}
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <h1 className="font-display text-2xl tracking-wide">BOOK A BAY</h1>
-          </div>
-          <img src={birdiesLogo} alt="Birdies" className="h-10 w-auto" />
-        </div>
-      </header>
-      <main className="max-w-4xl mx-auto p-4 sm:p-6">
-        <section role="alert" className="rounded-xl border-2 border-accent bg-card p-6 sm:p-10 text-center">
-          <AlertCircle className="h-12 w-12 text-accent mx-auto mb-4" aria-hidden="true" />
-          <h2 className="font-display text-3xl tracking-wide text-accent">POWER OUTAGE</h2>
-          <p className="mt-4 text-lg text-foreground">
-            We’re temporarily offline due to a power outage. Bookings are currently unavailable.
-          </p>
-          <p className="mt-3 text-muted-foreground">We’ll be back online soon. Thanks for your patience!</p>
-        </section>
-      </main>
-    </div>
-  );
-}
-
-function AvailableBooking() {
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, isLoading: authLoading, isAuthenticated } = useAuth();
   const {
